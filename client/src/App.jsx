@@ -1,5 +1,6 @@
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthForm from './components/AuthForm';
+import Dashboard from './pages/Dashboard';
 
 function AppShell() {
   const { user, loading, logout } = useAuth();
@@ -27,10 +28,7 @@ function AppShell() {
         </div>
       </header>
       <main className="container">
-        <div className="card">
-          <h2>Welcome, {user.name}</h2>
-          <p className="muted">Dashboard readings and reports are coming in the next step.</p>
-        </div>
+        <Dashboard />
       </main>
     </>
   );
@@ -43,4 +41,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-
