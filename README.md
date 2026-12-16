@@ -29,7 +29,7 @@ A full-stack web application built with **Node.js, Express, PostgreSQL, and Reac
 - **Interactive Charts (Recharts):** Daily glucose bar chart, period bar chart, and interactive glucose trend area chart (`7 Days`, `This Month`, `Last Month`).
 - **Docker:** `docker-compose.yml` to launch PostgreSQL, the Express API, and the React frontend together.
 - **Frontend Tests:** Vitest + React Testing Library tests for `ReadingForm` validation and submission.
-- **Extras:** Daily 4-slot checkpoint tracker, Time-in-Range guide, CSV export, date & slot filters, delete confirmation, and editable patient profile with avatar photo upload.
+- **Extras:** Daily 4-slot checkpoint tracker, Time-in-Range guide, date-range (`From` / `To`) filtering with **CSV, Excel (`.xlsx`), and PDF** export, delete confirmation, and editable patient profile with avatar photo upload.
 
 ---
 

@@ -17,7 +17,7 @@ import { SLOTS, getTodayDate } from '../utils/dateHelpers';
 
 export default function Dashboard({ user, activeTab, onNavigate }) {
   const [selectedDate, setSelectedDate] = useState(getTodayDate());
-  const [filterDate, setFilterDate] = useState('');
+  const [filters, setFilters] = useState({ fromDate: '', toDate: '', slotFilter: '' });
   const [selectedSlot, setSelectedSlot] = useState(SLOTS[0]);
   const [readings, setReadings] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
@@ -27,13 +27,18 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
   const [loadingReports, setLoadingReports] = useState(true);
   const [error, setError] = useState('');
 
-  const loadReadings = useCallback(async (page = 1, date = filterDate) => {
+  const loadReadings = useCallback(async (page = 1, activeFilters = filters) => {
+    const { fromDate, toDate, slotFilter } = activeFilters;
+    if (fromDate && toDate && fromDate > toDate) return;
+
     setError('');
     try {
       const data = await readingsApi.list({
         page,
         limit: 10,
-        ...(date ? { date } : {}),
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        slot: slotFilter || undefined,
       });
       setReadings(data.readings);
       setPagination(data.pagination);
@@ -42,7 +47,7 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
     } finally {
       setLoadingReadings(false);
     }
-  }, [filterDate]);
+  }, [filters]);
 
   const loadReports = useCallback(async (date) => {
     setLoadingReports(true);
@@ -57,8 +62,8 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
   }, []);
 
   useEffect(() => {
-    loadReadings(1, filterDate);
-  }, [filterDate, loadReadings]);
+    loadReadings(1, filters);
+  }, [filters, loadReadings]);
 
   useEffect(() => {
     loadReports(selectedDate);
@@ -67,7 +72,7 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
   async function handleSaved(savedDate) {
     setEditingReading(null);
     setSelectedDate(savedDate);
-    await Promise.all([loadReadings(1, filterDate), loadReports(savedDate)]);
+    await Promise.all([loadReadings(1, filters), loadReports(savedDate)]);
     if (activeTab === 'add') {
       onNavigate('dashboard');
     }
@@ -77,7 +82,7 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
     try {
       await readingsApi.remove(id);
       if (editingReading?.id === id) setEditingReading(null);
-      await Promise.all([loadReadings(pagination.page, filterDate), loadReports(selectedDate)]);
+      await Promise.all([loadReadings(pagination.page, filters), loadReports(selectedDate)]);
     } catch (err) {
       setError(err.message);
     }
@@ -106,7 +111,6 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
 
       {activeTab === 'dashboard' && (
         <>
-          {/* 4 Pastel Summary KPI Cards with Icons */}
           <section className="kpi-grid">
             <div className="kpi-card kpi-purple">
               <span className="kpi-icon purple"><DropletFillIcon size={20} /></span>
@@ -183,13 +187,16 @@ export default function Dashboard({ user, activeTab, onNavigate }) {
           <div className="card muted">Loading readings...</div>
         ) : (
           <ReadingsList
+            patientName={user.name}
             readings={readings}
             pagination={pagination}
-            filterDate={filterDate}
-            onFilterDateChange={setFilterDate}
+            fromDate={filters.fromDate}
+            toDate={filters.toDate}
+            slotFilter={filters.slotFilter}
+            onFilterChange={setFilters}
             onEdit={handleEdit}
             onDelete={handleDelete}
-            onPageChange={(p) => loadReadings(p, filterDate)}
+            onPageChange={(p) => loadReadings(p, filters)}
             onAddNew={() => {
               setEditingReading(null);
               onNavigate('add');

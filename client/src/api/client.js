@@ -43,9 +43,12 @@ export const authApi = {
 };
 
 export const readingsApi = {
-  list: ({ page = 1, limit = 20, date } = {}) => {
+  list: ({ page = 1, limit = 20, date, from, to, slot } = {}) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (date) params.set('date', date);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (slot) params.set('slot', slot);
     return apiFetch(`/readings?${params.toString()}`);
   },
   create: (payload) =>
