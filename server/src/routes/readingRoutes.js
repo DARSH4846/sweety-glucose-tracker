@@ -3,6 +3,7 @@ const { query } = require('../config/db');
 const { authenticate } = require('../middleware/auth');
 const { AppError } = require('../middleware/errorHandler');
 const {
+  VALID_SLOTS,
   SLOT_ORDER_SQL,
   MAX_READINGS_PER_DAY,
   isValidDateString,
@@ -53,25 +54,56 @@ async function assertDayLimitsAvailable(userId, date, slot, excludeId = null) {
 
 /**
  * GET /api/readings
- * List the authenticated user's readings with optional ?date=YYYY-MM-DD and pagination.
+ * List the authenticated user's readings with optional ?date=, ?from=&to=, ?slot= and pagination.
  */
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const rawLimit = parseInt(req.query.limit, 10) || 20;
-    const limit = Math.min(100, Math.max(1, rawLimit));
+    const limit = Math.min(500, Math.max(1, rawLimit));
     const offset = (page - 1) * limit;
 
     const conditions = ['user_id = $1'];
     const params = [req.user.id];
 
-    if (req.query.date !== undefined) {
+    if (req.query.date) {
       const dateFilter = String(req.query.date).trim();
       if (!isValidDateString(dateFilter)) {
         throw new AppError(400, 'Invalid date query parameter.');
       }
       params.push(dateFilter);
       conditions.push(`reading_date = $${params.length}`);
+    }
+
+    const fromDate = req.query.from ? String(req.query.from).trim() : '';
+    const toDate = req.query.to ? String(req.query.to).trim() : '';
+
+    if (fromDate && !isValidDateString(fromDate)) {
+      throw new AppError(400, 'Invalid from date parameter.');
+    }
+    if (toDate && !isValidDateString(toDate)) {
+      throw new AppError(400, 'Invalid to date parameter.');
+    }
+    if (fromDate && toDate && fromDate > toDate) {
+      throw new AppError(400, 'From date cannot be after To date.');
+    }
+
+    if (fromDate) {
+      params.push(fromDate);
+      conditions.push(`reading_date >= $${params.length}`);
+    }
+    if (toDate) {
+      params.push(toDate);
+      conditions.push(`reading_date <= $${params.length}`);
+    }
+
+    if (req.query.slot) {
+      const slotFilter = String(req.query.slot).trim();
+      if (!VALID_SLOTS.includes(slotFilter)) {
+        throw new AppError(400, 'Invalid slot filter.');
+      }
+      params.push(slotFilter);
+      conditions.push(`slot = $${params.length}`);
     }
 
     const whereClause = conditions.join(' AND ');
