@@ -174,6 +174,6 @@ npm test
 
 ### What I Would Improve With More Time
 - Add configurable per-patient target glucose ranges and meal/medication notes per reading.
-- Add downloadable PDF summary reports for doctor visits.
+- Add automated email/in-app reminders for missed daily reading slots.
 - Add Redis caching for report queries (invalidated on reading create/update/delete) and a BullMQ daily reminder worker.
 - Add a doctor account view for monitoring assigned patients.
