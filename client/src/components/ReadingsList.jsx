@@ -1,42 +1,76 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { readingsApi } from '../api/client';
 import { SLOTS, formatDisplayDate, getGlucoseTone, getTodayDate } from '../utils/dateHelpers';
+import { exportCsv, exportExcel, exportPdf } from '../utils/exportReadings';
 import { CalendarIcon, EditIcon, TrashIcon } from './Icons';
 import { SlotIcon } from './SlotIcons';
 
-function downloadCsv(rows) {
-  const header = 'Date,Slot,Value (mg/dl),Status\n';
-  const body = rows
-    .map((r) => `${r.date},"${r.slot}",${r.value},${getGlucoseTone(r.value).label}`)
-    .join('\n');
-  const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `sweety-readings-${getTodayDate()}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 export default function ReadingsList({
+  patientName,
   readings,
   pagination,
-  filterDate,
-  onFilterDateChange,
+  fromDate,
+  toDate,
+  slotFilter,
+  onFilterChange,
   onEdit,
   onDelete,
   onPageChange,
   onAddNew,
 }) {
-  const [slotFilter, setSlotFilter] = useState('');
   const [confirmId, setConfirmId] = useState(null);
+  const [exporting, setExporting] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const dropdownRef = useRef(null);
 
-  const visibleReadings = slotFilter
-    ? readings.filter((r) => r.slot === slotFilter)
-    : readings;
+  useEffect(() => {
+    function handleOutsideClick(e) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setExportOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const invalidRange = Boolean(fromDate && toDate && fromDate > toDate);
+
+  async function handleExport(type) {
+    setExportOpen(false);
+    if (invalidRange) {
+      return setExportError('From date cannot be after To date.');
+    }
+
+    setExportError('');
+    setExporting(type);
+    try {
+      const data = await readingsApi.list({
+        page: 1,
+        limit: 500,
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        slot: slotFilter || undefined,
+      });
+
+      if (!data.readings.length) {
+        return setExportError('No readings found in this date range to export.');
+      }
+
+      const opts = { patientName, fromDate, toDate };
+      if (type === 'csv') exportCsv(data.readings, opts);
+      if (type === 'excel') exportExcel(data.readings, opts);
+      if (type === 'pdf') exportPdf(data.readings, opts);
+    } catch (err) {
+      setExportError(err.message);
+    } finally {
+      setExporting('');
+    }
+  }
 
   return (
-    <section className="card">
-      <div className="section-head">
+    <section className="card stack" style={{ gap: '1rem' }}>
+      <div className="section-head" style={{ marginBottom: 0 }}>
         <div>
           <h2 className="section-title">Readings</h2>
           <p className="muted">
@@ -44,22 +78,83 @@ export default function ReadingsList({
           </p>
         </div>
 
-        <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+        <div className="export-dropdown" ref={dropdownRef}>
+          <button
+            type="button"
+            className="export-trigger"
+            disabled={Boolean(exporting)}
+            aria-expanded={exportOpen}
+            onClick={() => setExportOpen((v) => !v)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 4v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>{exporting ? 'Exporting...' : 'Export'}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
+          {exportOpen && (
+            <div className="export-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => handleExport('pdf')}>
+                PDF
+              </button>
+              <button type="button" role="menuitem" onClick={() => handleExport('csv')}>
+                CSV
+              </button>
+              <button type="button" role="menuitem" onClick={() => handleExport('excel')}>
+                Excel
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Filter & Export Date Range Bar */}
+      <div className="filter-bar">
+        <label className="filter-group">
+          <span className="muted">From</span>
           <div className="date-pill-input">
-            <CalendarIcon size={16} />
+            <CalendarIcon size={15} />
             <input
               type="date"
-              value={filterDate}
+              value={fromDate}
               max={getTodayDate()}
-              onChange={(e) => onFilterDateChange(e.target.value)}
-              aria-label="Filter by date"
+              onChange={(e) => {
+                setExportError('');
+                onFilterChange({ fromDate: e.target.value, toDate, slotFilter });
+              }}
+              aria-label="From date"
             />
           </div>
+        </label>
 
+        <label className="filter-group">
+          <span className="muted">To</span>
+          <div className="date-pill-input">
+            <CalendarIcon size={15} />
+            <input
+              type="date"
+              value={toDate}
+              max={getTodayDate()}
+              onChange={(e) => {
+                setExportError('');
+                onFilterChange({ fromDate, toDate: e.target.value, slotFilter });
+              }}
+              aria-label="To date"
+            />
+          </div>
+        </label>
+
+        <label className="filter-group">
+          <span className="muted">Slot</span>
           <select
             className="filter-select"
             value={slotFilter}
-            onChange={(e) => setSlotFilter(e.target.value)}
+            onChange={(e) =>
+              onFilterChange({ fromDate, toDate, slotFilter: e.target.value })
+            }
             aria-label="Filter by slot"
           >
             <option value="">All slots</option>
@@ -67,33 +162,29 @@ export default function ReadingsList({
               <option key={slot} value={slot}>{slot}</option>
             ))}
           </select>
+        </label>
 
-          {(filterDate || slotFilter) && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                onFilterDateChange('');
-                setSlotFilter('');
-              }}
-            >
-              Reset
-            </button>
-          )}
-
-          {visibleReadings.length > 0 && (
-            <button
-              type="button"
-              className="btn-outline-purple"
-              onClick={() => downloadCsv(visibleReadings)}
-            >
-              Export CSV
-            </button>
-          )}
-        </div>
+        {(fromDate || toDate || slotFilter) && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setExportError('');
+              onFilterChange({ fromDate: '', toDate: '', slotFilter: '' });
+            }}
+          >
+            Reset
+          </button>
+        )}
       </div>
 
-      {visibleReadings.length === 0 ? (
+      {(invalidRange || exportError) && (
+        <p className="error-msg" role="alert">
+          {invalidRange ? 'From date cannot be after To date.' : exportError}
+        </p>
+      )}
+
+      {readings.length === 0 ? (
         <div className="empty-state-box">
           <svg width="74" height="74" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <rect x="14" y="10" width="32" height="42" rx="6" fill="#EDE9FE" />
@@ -103,8 +194,8 @@ export default function ReadingsList({
           </svg>
           <h3>No readings found</h3>
           <p className="muted">
-            {filterDate || slotFilter
-              ? 'No readings match the selected filters.'
+            {fromDate || toDate || slotFilter
+              ? 'No readings match the selected date range or slot.'
               : "You haven't added any readings yet."}
           </p>
           {onAddNew && (
@@ -119,19 +210,19 @@ export default function ReadingsList({
             <table className="data-table">
               <thead>
                 <tr>
-                  {!filterDate && <th>Date</th>}
+                  <th>Date</th>
                   <th>Slot</th>
                   <th>Value (mg/dl)</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {visibleReadings.map((item) => {
+                {readings.map((item) => {
                   const tone = getGlucoseTone(item.value);
                   const isConfirming = confirmId === item.id;
                   return (
                     <tr key={item.id}>
-                      {!filterDate && <td>{formatDisplayDate(item.date)}</td>}
+                      <td>{formatDisplayDate(item.date)}</td>
                       <td>
                         <span className="slot-cell">
                           <SlotIcon slot={item.slot} size={18} />
