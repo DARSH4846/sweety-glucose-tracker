@@ -2,20 +2,17 @@ const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const TOKEN_KEY = 'sweety_token';
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
 }
 
-export function setToken(token) {
+export function setToken(token, remember = true) {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
   if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
+    (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
   }
 }
 
-/**
- * Reusable fetch wrapper that attaches the JWT token and surfaces API error messages.
- */
 async function apiFetch(path, options = {}) {
   const token = getToken();
   const headers = {
@@ -39,6 +36,10 @@ export const authApi = {
   login: (payload) =>
     apiFetch('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   me: () => apiFetch('/auth/me'),
+  updateProfile: (payload) =>
+    apiFetch('/auth/profile', { method: 'PUT', body: JSON.stringify(payload) }),
+  changePassword: (payload) =>
+    apiFetch('/auth/password', { method: 'PUT', body: JSON.stringify(payload) }),
 };
 
 export const readingsApi = {
@@ -57,4 +58,3 @@ export const readingsApi = {
 export const reportsApi = {
   getByDate: (date) => apiFetch(`/reports?date=${encodeURIComponent(date)}`),
 };
-

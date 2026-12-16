@@ -3,10 +3,22 @@ import { readingsApi, reportsApi } from '../api/client';
 import ReadingForm from '../components/ReadingForm';
 import ReadingsList from '../components/ReadingsList';
 import ReportsSection from '../components/ReportsSection';
-import { getTodayDate } from '../utils/dateHelpers';
+import GlucoseCharts from '../components/GlucoseCharts';
+import DailyCheckpoints from '../components/DailyCheckpoints';
+import GlucoseGuideCard from '../components/GlucoseGuideCard';
+import ProfileView from '../components/ProfileView';
+import {
+  ArrowDownIcon,
+  ArrowUpRightIcon,
+  DropletFillIcon,
+  SigmaIcon,
+} from '../components/Icons';
+import { SLOTS, getTodayDate } from '../utils/dateHelpers';
 
-export default function Dashboard() {
+export default function Dashboard({ user, activeTab, onNavigate }) {
   const [selectedDate, setSelectedDate] = useState(getTodayDate());
+  const [filterDate, setFilterDate] = useState('');
+  const [selectedSlot, setSelectedSlot] = useState(SLOTS[0]);
   const [readings, setReadings] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
   const [reports, setReports] = useState(null);
@@ -15,10 +27,14 @@ export default function Dashboard() {
   const [loadingReports, setLoadingReports] = useState(true);
   const [error, setError] = useState('');
 
-  const loadReadings = useCallback(async (page = 1) => {
+  const loadReadings = useCallback(async (page = 1, date = filterDate) => {
     setError('');
     try {
-      const data = await readingsApi.list({ page, limit: 10 });
+      const data = await readingsApi.list({
+        page,
+        limit: 10,
+        ...(date ? { date } : {}),
+      });
       setReadings(data.readings);
       setPagination(data.pagination);
     } catch (err) {
@@ -26,7 +42,7 @@ export default function Dashboard() {
     } finally {
       setLoadingReadings(false);
     }
-  }, []);
+  }, [filterDate]);
 
   const loadReports = useCallback(async (date) => {
     setLoadingReports(true);
@@ -41,8 +57,8 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    loadReadings(1);
-  }, [loadReadings]);
+    loadReadings(1, filterDate);
+  }, [filterDate, loadReadings]);
 
   useEffect(() => {
     loadReports(selectedDate);
@@ -51,18 +67,34 @@ export default function Dashboard() {
   async function handleSaved(savedDate) {
     setEditingReading(null);
     setSelectedDate(savedDate);
-    await Promise.all([loadReadings(1), loadReports(savedDate)]);
+    await Promise.all([loadReadings(1, filterDate), loadReports(savedDate)]);
+    if (activeTab === 'add') {
+      onNavigate('dashboard');
+    }
   }
 
   async function handleDelete(id) {
     try {
       await readingsApi.remove(id);
       if (editingReading?.id === id) setEditingReading(null);
-      await Promise.all([loadReadings(pagination.page), loadReports(selectedDate)]);
+      await Promise.all([loadReadings(pagination.page, filterDate), loadReports(selectedDate)]);
     } catch (err) {
       setError(err.message);
     }
   }
+
+  function handleEdit(item) {
+    setEditingReading(item);
+    onNavigate('add');
+  }
+
+  function handlePickSlot(slot) {
+    setEditingReading(null);
+    setSelectedSlot(slot);
+    onNavigate('add');
+  }
+
+  const daily = reports?.daily;
 
   return (
     <div className="stack" style={{ gap: '1.25rem' }}>
@@ -72,31 +104,115 @@ export default function Dashboard() {
         </p>
       )}
 
-      <ReportsSection
-        selectedDate={selectedDate}
-        onDateChange={setSelectedDate}
-        reports={reports}
-        loading={loadingReports}
-      />
+      {activeTab === 'dashboard' && (
+        <>
+          {/* 4 Pastel Summary KPI Cards with Icons */}
+          <section className="kpi-grid">
+            <div className="kpi-card kpi-purple">
+              <span className="kpi-icon purple"><DropletFillIcon size={20} /></span>
+              <strong className="kpi-val">{daily ? daily.count : 0}</strong>
+              <span className="kpi-label">Today&apos;s Readings</span>
+            </div>
+            <div className="kpi-card kpi-green">
+              <span className="kpi-icon green"><ArrowUpRightIcon size={20} /></span>
+              <strong className="kpi-val kpi-val-green">
+                {daily?.highest != null ? (
+                  <>
+                    {daily.highest} <small>mg/dl</small>
+                  </>
+                ) : '—'}
+              </strong>
+              <span className="kpi-label">Highest (Today)</span>
+            </div>
+            <div className="kpi-card kpi-blue">
+              <span className="kpi-icon blue"><ArrowDownIcon size={20} /></span>
+              <strong className="kpi-val kpi-val-blue">
+                {daily?.lowest != null ? (
+                  <>
+                    {daily.lowest} <small>mg/dl</small>
+                  </>
+                ) : '—'}
+              </strong>
+              <span className="kpi-label">Lowest (Today)</span>
+            </div>
+            <div className="kpi-card kpi-amber">
+              <span className="kpi-icon amber"><SigmaIcon size={20} /></span>
+              <strong className="kpi-val kpi-val-amber">
+                {daily?.average != null ? (
+                  <>
+                    {Number(daily.average).toFixed(1)} <small>mg/dl</small>
+                  </>
+                ) : '—'}
+              </strong>
+              <span className="kpi-label">Average (Today)</span>
+            </div>
+          </section>
 
-      {loadingReadings ? (
-        <div className="card muted">Loading readings...</div>
-      ) : (
-        <div className="grid-2">
+          <GlucoseCharts reports={reports} />
+
+          <div className="charts-grid">
+            <DailyCheckpoints
+              selectedDate={selectedDate}
+              dailyReport={daily}
+              onPickSlot={handlePickSlot}
+            />
+            <GlucoseGuideCard monthReadings={reports?.monthToDate?.readings || []} />
+          </div>
+        </>
+      )}
+
+      {activeTab === 'add' && (
+        <div className="grid-2-equal">
           <ReadingForm
             selectedDate={selectedDate}
+            selectedSlot={selectedSlot}
             editingReading={editingReading}
             onCancelEdit={() => setEditingReading(null)}
             onSaved={handleSaved}
           />
+          <DailyCheckpoints
+            selectedDate={selectedDate}
+            dailyReport={daily}
+            onPickSlot={handlePickSlot}
+          />
+        </div>
+      )}
+
+      {activeTab === 'readings' && (
+        loadingReadings ? (
+          <div className="card muted">Loading readings...</div>
+        ) : (
           <ReadingsList
             readings={readings}
             pagination={pagination}
-            onEdit={setEditingReading}
+            filterDate={filterDate}
+            onFilterDateChange={setFilterDate}
+            onEdit={handleEdit}
             onDelete={handleDelete}
-            onPageChange={loadReadings}
+            onPageChange={(p) => loadReadings(p, filterDate)}
+            onAddNew={() => {
+              setEditingReading(null);
+              onNavigate('add');
+            }}
           />
-        </div>
+        )
+      )}
+
+      {activeTab === 'reports' && (
+        <ReportsSection
+          selectedDate={selectedDate}
+          onDateChange={setSelectedDate}
+          reports={reports}
+          loading={loadingReports}
+          onAddNew={() => {
+            setEditingReading(null);
+            onNavigate('add');
+          }}
+        />
+      )}
+
+      {activeTab === 'profile' && (
+        <ProfileView user={user} totalReadings={pagination.total} reports={reports} />
       )}
     </div>
   );

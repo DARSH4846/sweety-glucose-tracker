@@ -17,15 +17,15 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  async function login(credentials) {
+  async function login(credentials, remember = true) {
     const data = await authApi.login(credentials);
-    setToken(data.token);
+    setToken(data.token, remember);
     setUser(data.user);
   }
 
   async function register(payload) {
     const data = await authApi.register(payload);
-    setToken(data.token);
+    setToken(data.token, true);
     setUser(data.user);
   }
 
@@ -35,7 +35,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, setUser, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
@@ -44,4 +44,3 @@ export function AuthProvider({ children }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
-
